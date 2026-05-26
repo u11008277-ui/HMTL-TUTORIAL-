@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LiteCode V3 Ultra - Perfect Scroll Fixed</title>
+    <style>
+        /* --- GLOBAL STYLE & VARIABLE (DARK THEME) --- */
+        :root {
+            --bg-main: #0a0e14;
+            --bg-panel: #11161f;
+            --bg-card: #1a202c;
+            --text-title: #ffffff;
+            --text-body: #abb2bf;
+            --text-muted: #5c6370;
+            --accent: #4fc3f7;
+            --accent-glow: linear-gradient(135deg, #4fc3f7 0%, #0288d1 100%);
+            --success: #4caf50;
+            --border: #21262d;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: "Fira Code", Consolas, Monaco, monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html {
+            font-family: var(--font-sans);
+            background-color: var(--bg-main);
+            color: var(--text-body);
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        /* --- LOADING SCREEN --- */
+        #loading {
+            position: fixed; top:0; left:0; width:100%; height:100%;
+            background: var(--bg-main); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 9999;
+            transition: opacity 0.3s ease;
+        }
+        .spinner {
+            width: 40px; height: 40px; border: 4px solid var(--border);
+            border-top: 4px solid var(--accent); border-radius: 50%;
+            animation: spin 1s linear infinite; margin-bottom: 15px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* --- MAIN CONTAINER --- */
+        .wrapper { display: flex; flex-direction: column; height: 100vh; width: 100vw; position: relative; }
+        
+        /* HEADER BAR */
+        .top-bar {
+            background: var(--bg-panel); padding: 15px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--border); height: 60px;
+            flex-shrink: 0;
+        }
+        .top-bar .brand { font-weight: 800; color: var(--accent); font-size: 1.2rem; }
+
+        /* CONTENT AREA (UTAMA) */
+        .content-area { 
+            flex-grow: 1; 
+            height: calc(100vh - 60px); 
+            position: relative;
+        }
+        
+        /* KONTROL SCROLL KHUSUS BERANDA & TEMPLATE */
+        .scrollable-section {
+            height: calc(100vh - 150px); /* Menyisakan ruang untuk bottom nav */
+            overflow-y: auto;
+            padding: 20px;
+            padding-bottom: 40px;
+            scroll-behavior: smooth;
+        }
+        
+        /* SECTION BIASA (EDITOR/PROJECT) YANG TETAP FIXED */
+        .fixed-section {
+            height: calc(100vh - 80px);
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        .view-section { display: none; }
+        .view-section.active { display: block; }
+
+        /* --- BUTTON UI UPGRADE (GOKIL EFFECT) --- */
+        .btn {
+            padding: 10px 18px; border: none; border-radius: 8px; font-weight: 700;
+            cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+            font-size: 0.85rem; transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            font-family: var(--font-sans); text-transform: uppercase; letter-spacing: 0.5px;
+            user-select: none;
+        }
+        .btn-accent { 
+            background: var(--accent-glow); 
+            color: #000;
+            box-shadow: 0 4px 12px rgba(79, 195, 247, 0.25);
+        }
+        .btn-accent:hover { 
+            transform: scale(1.04) translateY(-2px); 
+            box-shadow: 0 6px 18px rgba(79, 195, 247, 0.45);
+        }
+        .btn-accent:active { transform: scale(0.96); }
+
+        .btn-outline { 
+            background: transparent; 
+            color: var(--text-body); 
+            border: 1px solid var(--border); 
+        }
+        .btn-outline:hover { 
+            border-color: var(--accent); 
+            color: var(--accent);
+            background: rgba(79, 195, 247, 0.04);
+            transform: translateY(-1px);
+        }
+        .btn-outline:active { transform: scale(0.96); }
+
+        .btn-back { margin-bottom: 15px; background: rgba(255,255,255,0.05); color: var(--text-title); border: 1px solid var(--border); }
+
+        /* --- CARDS & GRID --- */
+        .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; margin-top: 15px; }
+        .card { background: var(--bg-panel); border: 1px solid var(--border); padding: 20px; border-radius: 12px; transition: 0.2s; }
+        .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+        .card h3 { color: var(--text-title); margin-bottom: 8px; font-size: 1.1rem; }
+        .card p { color: var(--text-muted); font-size: 0.85rem; line-height: 1.4; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; background: rgba(79,195,247,0.1); color: var(--accent); margin-bottom: 10px; }
+
+        /* --- COMPILER WORKSPACE (EDITOR SPLIT FIXED) --- */
+        .editor-layout { display: flex; flex-direction: column; height: 100%; gap: 10px; }
+        .editor-menu-bar { display: flex; justify-content: space-between; align-items: center; background: var(--bg-panel); padding: 10px 15px; border-radius: 8px; border: 1px solid var(--border); flex-shrink: 0; }
+        .workspace-split { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; flex-grow: 1; height: calc(100% - 70px); }
+        .editor-box { background: #1e1e1e; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
+        .editor-header { background: rgba(0,0,0,0.3); padding: 8px 15px; font-family: var(--font-mono); font-size: 0.8rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; }
+        
+        .code-textarea { 
+            flex-grow: 1; background: transparent; border: none; padding: 15px; 
+            color: #f8fafc; font-family: var(--font-mono); font-size: 0.9rem; 
+            resize: none; outline: none; line-height: 1.5; overflow-y: auto;
+        }
+        .preview-pane { width: 100%; height: 100%; border: none; background: white; }
+
+        /* --- PROJECT LIST --- */
+        .project-item { display: flex; justify-content: space-between; align-items: center; background: var(--bg-panel); border: 1px solid var(--border); padding: 12px 20px; border-radius: 8px; margin-bottom: 10px; }
+        .project-info h4 { color: var(--text-title); }
+        .project-info span { font-size: 0.75rem; color: var(--text-muted); }
+
+        /* --- FLOATING CIRCLE NAVBAR --- */
+        .bottom-nav {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(17, 22, 31, 0.95); backdrop-filter: blur(10px);
+            padding: 10px 25px; border-radius: 40px; border: 1px solid var(--border);
+            display: flex; gap: 20px; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 999;
+        }
+        .nav-circle {
+            width: 50px; height: 50px; border-radius: 50%; background: var(--bg-card);
+            border: 1px solid var(--border); display: flex; justify-content: center;
+            align-items: center; cursor: pointer; transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            color: var(--text-body);
+        }
+        .nav-circle:hover { transform: scale(1.12) translateY(-4px); border-color: var(--accent); color: var(--accent); }
+        .nav-circle.active { background: var(--accent-glow); color: #000; border-color: var(--accent); box-shadow: 0 0 15px rgba(79,195,247,0.4); }
+        .nav-circle svg { width: 20px; height: 20px; fill: currentColor; }
+
+        @media (max-width: 768px) {
+            .workspace-split { grid-template-columns: 1fr; }
+            .bottom-nav { width: 92%; justify-content: space-around; gap: 0; padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">
+        <div class="spinner"></div>
+        <p style="font-family: var(--font-mono); font-size: 0.85rem;">Loading Workspace System...</p>
+    </div>
+
+    <div class="wrapper">
+        <header class="top-bar">
+            <div class="brand">LiteCode <span>V3 Ultra</span></div>
+            <div style="font-size: 0.8rem; color: var(--success)">● Auto-Save Aktif</div>
+        </header>
+
+        <main class="content-area">
+
+            <section id="view-home" class="view-section scrollable-section active">
+                <div style="background: linear-gradient(145deg, #11161f, #1a202c); padding: 30px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 25px;">
+                    <h2 style="color:var(--text-title); margin-bottom: 10px;">Selamat Datang di Workspace</h2>
+                    <p style="font-size: 0.95rem; margin-bottom: 20px; color: var(--text-body);">Pilih cetak cepat blueprint di bawah atau kelola codingan sendiri lewat editor.</p>
+                    <button class="btn btn-accent" onclick="navigateTo('editor')">Buka Workspace Editor</button>
+                </div>
+
+                <h3 style="color: var(--text-title); margin-bottom: 5px;">Daftar Blueprint Template</h3>
+                <p style="font-size:0.85rem; color: var(--text-muted); margin-bottom: 15px;">Gulung layar ke bawah untuk melihat template lainnya.</p>
+                <div class="grid-3" id="home-modules-container"></div>
+            </section>
+
+            <section id="view-editor" class="view-section fixed-section">
+                <div class="editor-layout">
+                    <div class="editor-menu-bar">
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <span id="current-project-title" style="font-weight: 700; color: #fff;">Projek_Utama.html</span>
+                            <span id="save-indicator" style="font-size:0.75rem; color: var(--success)">Saved</span>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-outline" onclick="openProjectManager()">📁 File Projek</button>
+                            <button class="btn btn-outline" onclick="copyActiveCode()">Salin</button>
+                            <button class="btn btn-outline" onclick="downloadActiveFile()">Download</button>
+                            <button class="btn btn-accent" onclick="compileCode()">Run Preview</button>
+                        </div>
+                    </div>
+
+                    <div class="workspace-split">
+                        <div class="editor-box">
+                            <div class="editor-header"><span>Source Editor</span><span style="color: var(--accent)">HTML5</span></div>
+                            <textarea id="main-editor-input" class="code-textarea" spellcheck="false" oninput="triggerAutoSave()"></textarea>
+                        </div>
+                        <div class="editor-box">
+                            <div class="editor-header"><span>Live View Output</span></div>
+                            <iframe id="editor-preview-iframe" class="preview-pane"></iframe>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-projects" class="view-section fixed-section" style="overflow-y:auto;">
+                <button class="btn btn-outline btn-back" onclick="navigateTo('editor')">&larr; Back Ke Editor</button>
+                <h2 style="color: var(--text-title); margin-bottom: 15px;">Manajer Berkas Projek</h2>
+                
+                <div style="background: var(--bg-panel); padding: 15px; border-radius: 12px; border:1px solid var(--border); margin-bottom: 20px; display: flex; gap: 10px;">
+                    <input type="text" id="new-project-name" placeholder="Nama file baru... (contoh: LandingPage.html)" style="flex-grow:1; background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; padding: 10px 15px; color: #fff; outline: none;">
+                    <button class="btn btn-accent" onclick="createNewProjectAction()">Buat Baru</button>
+                </div>
+
+                <div id="project-list-container"></div>
+            </section>
+
+            <section id="view-templates" class="view-section scrollable-section">
+                <button class="btn btn-outline btn-back" onclick="navigateTo('home')">&larr; Back</button>
+                <h2 style="color: var(--text-title); margin-bottom: 5px;">Bank Blueprint Master</h2>
+                <p style="font-size:0.85rem; color: var(--text-muted); margin-bottom: 20px;">Klik "Gunakan & Edit" untuk memuat template langsung ke ruang kerja editor.</p>
+                <div class="grid-3" id="templates-grid-container"></div>
+            </section>
+
+            <section id="view-guides" class="view-section scrollable-section">
+                <button class="btn btn-outline btn-back" onclick="navigateTo('home')">&larr; Back</button>
+                <h2 style="color: var(--text-title); margin-bottom: 15px;">Panduan Hosting Online Gratis</h2>
+                <div style="background: var(--bg-panel); padding: 20px; border-radius: 12px; border: 1px solid var(--border);">
+                    <h3 style="color: var(--accent); margin-bottom: 10px;">Menggunakan Netlify Drop</h3>
+                    <p style="font-size: 0.9rem; line-height: 1.6;">Simpan file hasil download dengan nama <b>index.html</b>, masukkan ke dalam folder kosong, lalu drag folder tersebut ke situs <b>netlify.com/drop</b> untuk mengonlinekan web kamu gratis.</p>
+                </div>
+            </section>
+
+        </main>
+
+        <nav class="bottom-nav">
+            <div class="nav-circle active" id="item-nav-home" onclick="navigateTo('home')">
+                <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+            </div>
+            <div class="nav-circle" id="item-nav-editor" onclick="navigateTo('editor')">
+                <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </div>
+            <div class="nav-circle" id="item-nav-templates" onclick="navigateTo('templates')">
+                <svg viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>
+            </div>
+            <div class="nav-circle" id="item-nav-guides" onclick="navigateTo('guides')">
+                <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+            </div>
+        </nav>
+    </div>
+
+    <script>
+        const codeTemplates = [
+            {
+                id: "tmpl_jualan", lang: "HTML & CSS", name: "Web Jualan Zarstore",
+                desc: "Landing page premium responsif untuk jualan skin dan layanan custom game.",
+                code: `<!DOCTYPE html>\n<html>\n<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <style>\n    body { font-family: sans-serif; background: #0f172a; color: #fff; text-align: center; padding: 20px; }\n    .box { border: 1px solid #334155; padding: 20px; background: #1e293b; max-width: 340px; margin: 40px auto; border-radius: 12px; }\n    .btn { background: #4fc3f7; border: none; padding: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; width: 100%; margin-top: 15px; }\n  </style>\n</head>\n<body>\n  <h2>Zarstore Premium Store</h2>\n  <div class="box">\n    <h3>Custom Anime Skin Packs</h3>\n    <p style="color: #94a3b8;">Desain resolusi tinggi detail.</p>\n    <button class="btn">Hubungi Admin</button>\n  </div>\n</body>\n</html>`
+            },
+            {
+                id: "tmpl_game", lang: "JavaScript", name: "Game Hit Target Coin",
+                desc: "Template sistem koin klik interaktif menggunakan kustom logic DOM.",
+                code: `<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { background: #111; color: white; text-align: center; font-family: sans-serif; padding: 30px; }\n    .target { width: 100px; height: 100px; background: #ff4757; border-radius: 50%; margin: 30px auto; cursor: pointer; display: flex; justify-content: center; align-items: center; font-weight: bold; }\n  </style>\n</head>\n<body>\n  <h1>Zarcraft Clicker Engine</h1>\n  <h3>Koin Anda: <span id="val">0</span></h3>\n  <div class="target" onclick="document.getElementById('val').innerText = parseInt(document.getElementById('val').innerText)+1">HIT</div>\n</body>\n</html>`
+            },
+            {
+                id: "tmpl_porto", lang: "Tailwind Card", name: "Simple Portfolio Box",
+                desc: "Desain kartu profil minimalis dengan skema warna gelap elegan.",
+                code: `\n<div style="background:#1e293b; color:white; padding:25px; border-radius:12px; max-width:300px; font-family:sans-serif; margin:20px auto; text-align:center;">\n  <div style="width:70px; height:70px; background:#4fc3f7; border-radius:50%; margin:0 auto 15px;"></div>\n  <h4>Developer Zarstore</h4>\n  <p style="font-size:0.8rem; color:#94a3b8;">Front-end Engineer & Assets Designer</p>\n</div>`
+            },
+            {
+                id: "tmpl_web_mancing", lang: "Game Concept", name: "Mini Web Mancing",
+                desc: "Konsep struktur dasar pemicu game memancing ikan sederhana berbasis web.",
+                code: `<!DOCTYPE html>\n<html>\n<head>\n  <style>body{background:#0f172a; color:#fff; text-align:center; font-family:sans-serif;}</style>\n</head>\n<body>\n  <h2>Mancing Simulator</h2>\n  <button style="padding:10px 20px;" onclick="alert('Umpan dilempar! Menunggu ikan...')">Lempar Umpan</button>\n</body>\n</html>`
+            }
+        ];
+
+        let projectsDatabase = {};
+        let activeProjectId = "proj_default";
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const storedDb = localStorage.getItem('litecode_v3_multi_db');
+            const storedActiveId = localStorage.getItem('litecode_v3_active_id');
+
+            if(storedDb) {
+                projectsDatabase = JSON.parse(storedDb);
+            } else {
+                projectsDatabase = {
+                    "proj_default": {
+                        name: "Projek_Utama.html",
+                        code: "<h1>Halo Dunia!</h1>\n<p>Gunakan menu template di bawah untuk memuat dan mengedit kode instan secara langsung.</p>"
+                    }
+                };
+            }
+
+            activeProjectId = storedActiveId || "proj_default";
+            if(!projectsDatabase[activeProjectId]) activeProjectId = Object.keys(projectsDatabase)[0];
+
+            document.getElementById('main-editor-input').value = projectsDatabase[activeProjectId].code;
+            document.getElementById('current-project-title').innerText = projectsDatabase[activeProjectId].name;
+
+            renderDashboardModules();
+            renderProjectList();
+            renderTemplatesBank();
+            compileCode();
+
+            setTimeout(() => {
+                const loader = document.getElementById('loading');
+                if(loader) { loader.style.opacity = '0'; setTimeout(() => loader.style.display = 'none', 300); }
+            }, 600);
+        });
+
+        function triggerAutoSave() {
+            const currentCode = document.getElementById('main-editor-input').value;
+            projectsDatabase[activeProjectId].code = currentCode;
+            localStorage.setItem('litecode_v3_multi_db', JSON.stringify(projectsDatabase));
+            
+            const indicator = document.getElementById('save-indicator');
+            indicator.textContent = "Saving...";
+            indicator.style.color = "#ffb74d";
+            
+            clearTimeout(window.saveTimeout);
+            window.saveTimeout = setTimeout(() => {
+                indicator.textContent = "Saved";
+                indicator.style.color = "var(--success)";
+                compileCode();
+            }, 600);
+        }
+
+        function navigateTo(viewId) {
+            document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
+            document.querySelectorAll('.nav-circle').forEach(circle => circle.classList.remove('active'));
+
+            const targetSection = document.getElementById('view-' + viewId);
+            if(targetSection) targetSection.classList.add('active');
+
+            const targetNav = document.getElementById('item-nav-' + viewId);
+            if(targetNav) targetNav.classList.add('active');
+
+            if(viewId === 'editor') compileCode();
+        }
+
+        function compileCode() {
+            const codeContent = document.getElementById('main-editor-input').value;
+            const iframe = document.getElementById('editor-preview-iframe');
+            const blob = new Blob([codeContent], { type: 'text/html' });
+            iframe.src = URL.createObjectURL(blob);
+        }
+
+        function copyActiveCode() {
+            const txtArea = document.getElementById('main-editor-input');
+            txtArea.select();
+            document.execCommand('copy');
+            alert("Kode disalin ke clipboard!");
+        }
+
+        function downloadActiveFile() {
+            const textToSave = document.getElementById('main-editor-input').value;
+            const textAsBlob = new Blob([textToSave], {type:'text/plain'});
+            const downloadLink = document.createElement("a");
+            downloadLink.download = projectsDatabase[activeProjectId].name;
+            downloadLink.href = window.URL.createObjectURL(textAsBlob);
+            downloadLink.click();
+        }
+
+        function openProjectManager() {
+            renderProjectList();
+            navigateTo('projects');
+        }
+
+        function createNewProjectAction() {
+            const inputField = document.getElementById('new-project-name');
+            let name = inputField.value.trim();
+            if(!name) return alert("Ketik nama berkas!");
+            if(!name.endsWith('.html')) name += '.html';
+
+            const uniqueId = "proj_" + Date.now();
+            projectsDatabase[uniqueId] = {
+                name: name,
+                code: `\n<h1>Silakan mulai menulis kode...</h1>`
+            };
+
+            localStorage.setItem('litecode_v3_multi_db', JSON.stringify(projectsDatabase));
+            inputField.value = "";
+            switchActiveProject(uniqueId);
+        }
+
+        function switchActiveProject(id) {
+            activeProjectId = id;
+            localStorage.setItem('litecode_v3_active_id', id);
+            document.getElementById('main-editor-input').value = projectsDatabase[id].code;
+            document.getElementById('current-project-title').innerText = projectsDatabase[id].name;
+            navigateTo('editor');
+        }
+
+        function deleteProjectAction(id, event) {
+            event.stopPropagation();
+            if(Object.keys(projectsDatabase).length <= 1) return alert("Sisakan minimal satu projek!");
+            if(confirm("Hapus projek ini?")) {
+                delete projectsDatabase[id];
+                localStorage.setItem('litecode_v3_multi_db', JSON.stringify(projectsDatabase));
+                if(activeProjectId === id) {
+                    switchActiveProject(Object.keys(projectsDatabase)[0]);
+                } else {
+                    renderProjectList();
+                }
+            }
+        }
+
+        function loadTemplateToWorkspace(templateId) {
+            const found = codeTemplates.find(x => x.id === templateId);
+            if(found) {
+                const fileLabel = found.name.replace(/\s+/g, '') + ".html";
+                const newId = "proj_" + Date.now();
+                projectsDatabase[newId] = { name: fileLabel, code: found.code };
+                localStorage.setItem('litecode_v3_multi_db', JSON.stringify(projectsDatabase));
+                switchActiveProject(newId);
+            }
+        }
+
+        function renderProjectList() {
+            const container = document.getElementById('project-list-container');
+            container.innerHTML = "";
+            for(let id in projectsDatabase) {
+                const isCurrent = (id === activeProjectId);
+                const item = document.createElement('div');
+                item.className = "project-item";
+                if(isCurrent) item.style.borderColor = "var(--accent)";
+                item.innerHTML = `
+                    <div class="project-info">
+                        <h4 style="font-size:0.95rem; color:${isCurrent ? 'var(--accent)' : '#fff'}">${projectsDatabase[id].name}</h4>
+                        <span>${projectsDatabase[id].code.length} Karakter</span>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button class="btn btn-outline" style="padding:6px 12px; font-size:0.75rem;" onclick="switchActiveProject('${id}')">Buka</button>
+                        <button class="btn btn-outline" style="padding:6px 12px; font-size:0.75rem; color:#ff4757; border-color:rgba(255,71,87,0.2)" onclick="deleteProjectAction('${id}', event)">Hapus</button>
+                    </div>
+                `;
+                container.appendChild(item);
+            }
+        }
+
+        function renderDashboardModules() {
+            const container = document.getElementById('home-modules-container');
+            container.innerHTML = "";
+            codeTemplates.forEach(t => {
+                const card = document.createElement('div');
+                card.className = "card";
+                card.innerHTML = `
+                    <div class="badge">${t.lang}</div>
+                    <h3>${t.name}</h3>
+                    <p>${t.desc}</p>
+                    <button class="btn btn-accent" style="margin-top:15px; width:100%; justify-content:center;" onclick="loadTemplateToWorkspace('${t.id}')">Gunakan & Edit</button>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function renderTemplatesBank() {
+            const container = document.getElementById('templates-grid-container');
+            container.innerHTML = "";
+            codeTemplates.forEach(t => {
+                const card = document.createElement('div');
+                card.className = "card";
+                card.innerHTML = `
+                    <div class="badge">${t.lang}</div>
+                    <h3>${t.name}</h3>
+                    <p style="margin-bottom:12px;">${t.desc}</p>
+                    <button class="btn btn-accent" style="width:100%; justify-content:center;" onclick="loadTemplateToWorkspace('${t.id}')">Gunakan & Edit</button>
+                `;
+                container.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>
